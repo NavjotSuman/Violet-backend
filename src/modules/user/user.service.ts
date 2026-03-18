@@ -297,3 +297,135 @@ export const getMe = async (userId: string): Promise<IUser> => {
   if (!user || user.isDeleted) throw createError(404, 'User not found.');
   return user;
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PUT /api/users/me — Edit editable profile fields
+// ─────────────────────────────────────────────────────────────────────────────
+const LOCKED_FIELDS = ['name', 'dateOfBirth', 'age', 'phone'] as const;
+
+const EditProfileSchema = z.object({
+  bio: z.string().trim().max(300, 'Bio cannot exceed 300 characters.').optional(),
+  interests: z
+    .array(z.string().trim().max(30))
+    .max(20, 'You can add up to 20 interests.')
+    .optional(),
+  lookingFor: z
+    .array(
+      z.enum(LOOKING_FOR_OPTIONS, {
+        errorMap: () => ({ message: `Each item must be one of: ${LOOKING_FOR_OPTIONS.join(', ')}.` }),
+      }),
+    )
+    .min(1, 'Please select at least one option.')
+    .optional(),
+  pronouns: z.enum(PRONOUNS_OPTIONS, {
+    errorMap: () => ({ message: `Pronouns must be one of: ${PRONOUNS_OPTIONS.join(', ')}.` }),
+  }).optional(),
+  position: z.enum(POSITION_OPTIONS, {
+    errorMap: () => ({ message: `Position must be one of: ${POSITION_OPTIONS.join(', ')}.` }),
+  }).optional(),
+  height:    z.string().trim().max(20).optional(),
+  ethnicity: z.string().trim().max(50).optional(),
+  hasPlace:  z.boolean().optional(),
+});
+
+export const editProfile = async (
+  userId: string,
+  body: Record<string, unknown>,
+): Promise<IUser> => {
+  // Reject locked fields
+  for (const field of LOCKED_FIELDS) {
+    if (field in body) {
+      throw createError(400, `"${field}" cannot be changed after setup.`);
+    }
+  }
+
+  const parsed = EditProfileSchema.safeParse(body);
+  if (!parsed.success) {
+    throw createError(400, parsed.error.errors[0].message);
+  }
+
+  const update: Record<string, unknown> = {};
+  const data = parsed.data;
+  if (data.bio        !== undefined) update.bio        = data.bio;
+  if (data.interests  !== undefined) update.interests  = data.interests;
+  if (data.lookingFor !== undefined) update.lookingFor = data.lookingFor;
+  if (data.pronouns   !== undefined) update.pronouns   = data.pronouns;
+  if (data.position   !== undefined) update.position   = data.position;
+  if (data.height     !== undefined) update.height     = data.height;
+  if (data.ethnicity  !== undefined) update.ethnicity  = data.ethnicity;
+  if (data.hasPlace   !== undefined) update.hasPlace   = data.hasPlace;
+
+  if (Object.keys(update).length === 0) {
+    // Nothing to update — just return the current profile
+    const user = await User.findById(userId).select('-__v');
+    if (!user || user.isDeleted) throw createError(404, 'User not found.');
+    return user;
+  }
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: update },
+    { new: true },
+  ).select('-__v');
+  if (!user || user.isDeleted) throw createError(404, 'User not found.');
+  return user;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PUT /api/users/me/settings
+// ─────────────────────────────────────────────────────────────────────────────
+const SettingsSchema = z.object({
+  showDistance: z.boolean().optional(),
+  isInvisible:  z.boolean().optional(),
+  hasPlace:     z.boolean().optional(),
+});
+
+export const editSettings = async (
+  userId: string,
+  body: unknown,
+): Promise<IUser> => {
+  const parsed = SettingsSchema.safeParse(body);
+  if (!parsed.success) {
+    throw createError(400, parsed.error.errors[0].message);
+  }
+
+  const update: Record<string, unknown> = {};
+  const data = parsed.data;
+  if (data.showDistance !== undefined) update.showDistance = data.showDistance;
+  if (data.isInvisible  !== undefined) update.isInvisible  = data.isInvisible;
+  if (data.hasPlace     !== undefined) update.hasPlace     = data.hasPlace;
+
+  if (Object.keys(update).length === 0) {
+    const user = await User.findById(userId).select('-__v');
+    if (!user || user.isDeleted) throw createError(404, 'User not found.');
+    return user;
+  }
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: update },
+    { new: true },
+  ).select('-__v');
+  if (!user || user.isDeleted) throw createError(404, 'User not found.');
+  return user;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/users/:id — View another user's profile
+// ─────────────────────────────────────────────────────────────────────────────
+export const getProfile = async (
+  viewerId: string,
+  targetId: string,
+): Promise<IUser> => {
+  const user = await User.findById(targetId).select(
+    '-__v -phone -phoneVerified -setupStep -setupComplete -isDeleted -showDistance -isInvisible',
+  );
+  if (!user || user.isDeleted) throw createError(404, 'User not found.');
+
+  // Increment profileViews only when someone else views the profile
+  if (viewerId !== targetId) {
+    await User.findByIdAndUpdate(targetId, { $inc: { profileViews: 1 } });
+  }
+
+  return user;
+};

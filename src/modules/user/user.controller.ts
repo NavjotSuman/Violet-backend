@@ -140,3 +140,45 @@ export const getMe = async (
     next(err);
   }
 };
+
+// ── PUT /api/users/me ─────────────────────────────────────────────────────────
+export const editProfile = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.editProfile(req.user!.userId, req.body as Record<string, unknown>);
+    res.status(200).json({ success: true, message: 'Profile updated.', user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── PUT /api/users/me/settings ────────────────────────────────────────────────
+export const editSettings = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.editSettings(req.user!.userId, req.body);
+    res.status(200).json({ success: true, message: 'Settings updated.', user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── GET /api/users/:id ────────────────────────────────────────────────────────
+export const getProfile = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.getProfile(req.user!.userId, req.params.id);
+    res.status(200).json({ success: true, user });
+  } catch (err) {
+    next(err);
+  }
+};

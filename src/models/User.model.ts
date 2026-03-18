@@ -59,6 +59,18 @@ export interface IUser extends Document {
   city?: string;
   country?: string;
 
+  // Settings (Step 2.1)
+  showDistance: boolean;
+  isInvisible: boolean;
+  hasPlace: boolean;
+
+  // Stats (Step 2.1)
+  profileViews: number;
+
+  // Presence (populated by Socket.io in Part 4)
+  isOnline: boolean;
+  lastSeen?: Date;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -109,6 +121,18 @@ const UserSchema = new Schema<IUser>(
     location: { type: Schema.Types.Mixed },
     city:    { type: String, trim: true },
     country: { type: String, trim: true },
+
+    // Settings (Step 2.1)
+    showDistance: { type: Boolean, default: true },
+    isInvisible:  { type: Boolean, default: false },
+    hasPlace:     { type: Boolean, default: false },
+
+    // Stats (Step 2.1)
+    profileViews: { type: Number, default: 0 },
+
+    // Presence (Step 4)
+    isOnline: { type: Boolean, default: false },
+    lastSeen: { type: Date },
   },
   { timestamps: true },
 );

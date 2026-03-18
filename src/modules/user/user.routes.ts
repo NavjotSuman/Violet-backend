@@ -8,6 +8,9 @@ import {
   setupLookingFor,
   setupLocation,
   getMe,
+  editProfile,
+  editSettings,
+  getProfile,
 } from './user.controller';
 
 const router = Router();
@@ -15,8 +18,13 @@ const router = Router();
 // All user routes require authentication
 router.use(protect);
 
-// ── Profile ───────────────────────────────────────────────────────────────────
-router.get('/me', getMe);
+// ── Own profile ───────────────────────────────────────────────────────────────
+router.get('/me',           getMe);          // Step 1.5 ✅
+router.put('/me',           editProfile);    // Step 2.1 ✅
+router.put('/me/settings',  editSettings);   // Step 2.1 ✅
+
+// ── Other profiles ────────────────────────────────────────────────────────────
+router.get('/:id',          getProfile);     // Step 2.1 ✅
 
 // ── Setup flow ────────────────────────────────────────────────────────────────
 router.post('/setup/photos',      setupPhotos);      // Step 1.3 ✅
