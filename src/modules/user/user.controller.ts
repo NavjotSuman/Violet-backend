@@ -2,26 +2,22 @@ import { Request, Response, NextFunction } from 'express';
 import * as userService from './user.service';
 import { uploadPhotos } from '../../middlewares/upload.middleware';
 
-// POST /api/users/setup/photos
+// ── POST /api/users/setup/photos ──────────────────────────────────────────────
 export const setupPhotos = (req: Request, res: Response, next: NextFunction): void => {
-  // Run multer first, then handle the upload
   uploadPhotos(req, res, async (multerErr) => {
     try {
       if (multerErr) {
-        // Multer errors: wrong file type, too large, too many files
         res.status(400).json({ success: false, message: multerErr.message });
         return;
       }
-
-      const userId = req.user!.userId;
-      const files  = req.files as Express.Multer.File[];
-
-      const user = await userService.setupPhotos(userId, files);
-
+      const user = await userService.setupPhotos(
+        req.user!.userId,
+        req.files as Express.Multer.File[],
+      );
       res.status(200).json({
         success: true,
         message: 'Photos uploaded successfully.',
-        photos:  user.photos,
+        photos: user.photos,
         setupStep: user.setupStep,
       });
     } catch (err) {
@@ -30,7 +26,87 @@ export const setupPhotos = (req: Request, res: Response, next: NextFunction): vo
   });
 };
 
-// GET /api/users/me
+// ── POST /api/users/setup/basic-info ─────────────────────────────────────────
+export const setupBasicInfo = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.setupBasicInfo(req.user!.userId, req.body);
+    res.status(200).json({
+      success: true,
+      message: 'Basic info saved.',
+      name: user.name,
+      age: user.age,
+      setupStep: user.setupStep,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── POST /api/users/setup/identity ───────────────────────────────────────────
+export const setupIdentity = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.setupIdentity(req.user!.userId, req.body);
+    res.status(200).json({
+      success: true,
+      message: 'Identity saved.',
+      identity: user.identity,
+      pronouns: user.pronouns,
+      position: user.position,
+      setupStep: user.setupStep,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── POST /api/users/setup/bio ─────────────────────────────────────────────────
+export const setupBio = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.setupBio(req.user!.userId, req.body);
+    res.status(200).json({
+      success: true,
+      message: 'Bio saved.',
+      bio: user.bio,
+      interests: user.interests,
+      setupStep: user.setupStep,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── POST /api/users/setup/looking-for ────────────────────────────────────────
+export const setupLookingFor = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.setupLookingFor(req.user!.userId, req.body);
+    res.status(200).json({
+      success: true,
+      message: 'Looking for saved.',
+      lookingFor: user.lookingFor,
+      setupStep: user.setupStep,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── GET /api/users/me ─────────────────────────────────────────────────────────
 export const getMe = async (
   req: Request,
   res: Response,

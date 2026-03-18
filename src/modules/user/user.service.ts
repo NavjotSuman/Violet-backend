@@ -1,9 +1,26 @@
+import { z } from 'zod';
 import streamifier from 'streamifier';
 import { cloudinary } from '../../config/cloudinary';
-import User, { IUser, IPhoto } from '../../models/User.model';
+import User, {
+  IUser,
+  IPhoto,
+  IDENTITY_OPTIONS,
+  PRONOUNS_OPTIONS,
+  POSITION_OPTIONS,
+  LOOKING_FOR_OPTIONS,
+} from '../../models/User.model';
 import { createError } from '../../middlewares/error.middleware';
 
-// ── Cloudinary helper ─────────────────────────────────────────────────────────
+// ── Age helper ────────────────────────────────────────────────────────────────
+const calculateAge = (dob: Date): number => {
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+  return age;
+};
+
+// ── Cloudinary stream helper ──────────────────────────────────────────────────
 const streamUpload = (
   buffer: Buffer,
   folder: string,
@@ -14,72 +31,228 @@ const streamUpload = (
         folder,
         resource_type: 'image',
         transformation: [
-          // Resize to max 800×1000, auto quality — keeps files lean
           { width: 800, height: 1000, crop: 'limit', quality: 'auto:good' },
         ],
       },
       (error, result) => {
-        if (error || !result) {
-          reject(error ?? new Error('Cloudinary upload failed.'));
-        } else {
-          resolve({ url: result.secure_url, cloudinaryId: result.public_id });
-        }
+        if (error || !result) reject(error ?? new Error('Cloudinary upload failed.'));
+        else resolve({ url: result.secure_url, cloudinaryId: result.public_id });
       },
     );
     streamifier.createReadStream(buffer).pipe(stream);
   });
 };
 
-// ── Setup Step 1 — Upload photos ──────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// SETUP STEP 1 — Photos
+// ─────────────────────────────────────────────────────────────────────────────
 export const setupPhotos = async (
   userId: string,
   files: Express.Multer.File[],
 ): Promise<IUser> => {
-  if (!files || files.length === 0) {
+  if (!files || files.length === 0)
     throw createError(400, 'Please upload at least one photo.');
-  }
 
-  // Delete any existing photos from Cloudinary before replacing
   const existing = await User.findById(userId);
   if (existing && existing.photos.length > 0) {
     await Promise.all(
       existing.photos.map((p) =>
-        cloudinary.uploader.destroy(p.cloudinaryId).catch(() => {
-          // Non-fatal — log but don't fail the request
-          console.warn(`[Cloudinary] Could not delete ${p.cloudinaryId}`);
-        }),
+        cloudinary.uploader.destroy(p.cloudinaryId).catch(() =>
+          console.warn(`[Cloudinary] Could not delete ${p.cloudinaryId}`),
+        ),
       ),
     );
   }
 
-  // Upload all new photos in parallel
-  const folder = `violet/users/${userId}/photos`;
-  const uploaded = await Promise.all(
-    files.map((file) => streamUpload(file.buffer, folder)),
-  );
+  const folder   = `violet/users/${userId}/photos`;
+  const uploaded = await Promise.all(files.map((f) => streamUpload(f.buffer, folder)));
 
-  // Build photo objects — first one is always primary
-  const photos: IPhoto[] = uploaded.map((result, index) => ({
-    url:          result.url,
-    cloudinaryId: result.cloudinaryId,
-    isPrimary:    index === 0,
+  const photos: IPhoto[] = uploaded.map((r, i) => ({
+    url: r.url, cloudinaryId: r.cloudinaryId, isPrimary: i === 0,
   }));
 
-  // Save to user — use $max so setupStep only ever increases
   const user = await User.findByIdAndUpdate(
     userId,
-    {
-      $set:  { photos },
-      $max:  { setupStep: 1 },
-    },
+    { $set: { photos }, $max: { setupStep: 1 } },
     { new: true },
   );
-
   if (!user) throw createError(404, 'User not found.');
   return user;
 };
 
-// ── GET /api/users/me ─────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// SETUP STEP 2 — Basic Info
+// ─────────────────────────────────────────────────────────────────────────────
+const BasicInfoSchema = z.object({
+  name: z
+    .string({ required_error: 'Name is required.' })
+    .trim()
+    .min(2, 'Name must be at least 2 characters.')
+    .max(30, 'Name cannot exceed 30 characters.'),
+
+  dateOfBirth: z
+    .string({ required_error: 'Date of birth is required.' })
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be in YYYY-MM-DD format.'),
+
+  height:    z.string().trim().max(20).optional(),
+  ethnicity: z.string().trim().max(50).optional(),
+});
+
+export const setupBasicInfo = async (
+  userId: string,
+  body: unknown,
+): Promise<IUser> => {
+  const parsed = BasicInfoSchema.safeParse(body);
+  if (!parsed.success) {
+    const message = parsed.error.errors[0].message;
+    throw createError(400, message);
+  }
+
+  const { name, dateOfBirth, height, ethnicity } = parsed.data;
+
+  const dob = new Date(dateOfBirth);
+  if (isNaN(dob.getTime())) throw createError(400, 'Invalid date of birth.');
+
+  const age = calculateAge(dob);
+  if (age < 18) throw createError(400, 'You must be at least 18 years old.');
+  if (age > 100) throw createError(400, 'Invalid date of birth.');
+
+  const update: Record<string, unknown> = { name, dateOfBirth: dob, age };
+  if (height)    update.height    = height;
+  if (ethnicity) update.ethnicity = ethnicity;
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: update, $max: { setupStep: 2 } },
+    { new: true },
+  );
+  if (!user) throw createError(404, 'User not found.');
+  return user;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SETUP STEP 3 — Identity
+// ─────────────────────────────────────────────────────────────────────────────
+const IdentitySchema = z.object({
+  identity: z.enum(IDENTITY_OPTIONS, {
+    errorMap: () => ({
+      message: `Identity must be one of: ${IDENTITY_OPTIONS.join(', ')}.`,
+    }),
+  }),
+
+  pronouns: z.enum(PRONOUNS_OPTIONS, {
+    errorMap: () => ({
+      message: `Pronouns must be one of: ${PRONOUNS_OPTIONS.join(', ')}.`,
+    }),
+  }),
+
+  position: z.enum(POSITION_OPTIONS, {
+    errorMap: () => ({
+      message: `Position must be one of: ${POSITION_OPTIONS.join(', ')}.`,
+    }),
+  }).optional(),
+});
+
+export const setupIdentity = async (
+  userId: string,
+  body: unknown,
+): Promise<IUser> => {
+  const parsed = IdentitySchema.safeParse(body);
+  if (!parsed.success) {
+    const message = parsed.error.errors[0].message;
+    throw createError(400, message);
+  }
+
+  const { identity, pronouns, position } = parsed.data;
+
+  const update: Record<string, unknown> = { identity, pronouns };
+  if (position) update.position = position;
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: update, $max: { setupStep: 3 } },
+    { new: true },
+  );
+  if (!user) throw createError(404, 'User not found.');
+  return user;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SETUP STEP 4 — Bio
+// ─────────────────────────────────────────────────────────────────────────────
+const BioSchema = z.object({
+  bio: z
+    .string()
+    .trim()
+    .max(300, 'Bio cannot exceed 300 characters.')
+    .optional()
+    .default(''),
+
+  interests: z
+    .array(z.string().trim().max(30))
+    .max(20, 'You can add up to 20 interests.')
+    .optional()
+    .default([]),
+});
+
+export const setupBio = async (
+  userId: string,
+  body: unknown,
+): Promise<IUser> => {
+  const parsed = BioSchema.safeParse(body);
+  if (!parsed.success) {
+    const message = parsed.error.errors[0].message;
+    throw createError(400, message);
+  }
+
+  const { bio, interests } = parsed.data;
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: { bio, interests }, $max: { setupStep: 4 } },
+    { new: true },
+  );
+  if (!user) throw createError(404, 'User not found.');
+  return user;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SETUP STEP 5 — Looking For
+// ─────────────────────────────────────────────────────────────────────────────
+const LookingForSchema = z.object({
+  lookingFor: z
+    .array(
+      z.enum(LOOKING_FOR_OPTIONS, {
+        errorMap: () => ({
+          message: `Each item must be one of: ${LOOKING_FOR_OPTIONS.join(', ')}.`,
+        }),
+      }),
+    )
+    .min(1, 'Please select at least one option.'),
+});
+
+export const setupLookingFor = async (
+  userId: string,
+  body: unknown,
+): Promise<IUser> => {
+  const parsed = LookingForSchema.safeParse(body);
+  if (!parsed.success) {
+    const message = parsed.error.errors[0].message;
+    throw createError(400, message);
+  }
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: { lookingFor: parsed.data.lookingFor }, $max: { setupStep: 5 } },
+    { new: true },
+  );
+  if (!user) throw createError(404, 'User not found.');
+  return user;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/users/me
+// ─────────────────────────────────────────────────────────────────────────────
 export const getMe = async (userId: string): Promise<IUser> => {
   const user = await User.findById(userId).select('-__v');
   if (!user || user.isDeleted) throw createError(404, 'User not found.');
