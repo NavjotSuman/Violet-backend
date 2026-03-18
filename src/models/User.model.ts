@@ -77,7 +77,7 @@ const PhotoSchema = new Schema<IPhoto>(
 const UserSchema = new Schema<IUser>(
   {
     // Auth
-    phone:         { type: String, required: true, unique: true, trim: true },
+    phone:         { type: String, required: true, unique: true, trim: true, match: [/^\+\d{10,15}$/, 'Phone must include country code (e.g. +919855047862).'] },
     phoneVerified: { type: Boolean, default: false },
     isDeleted:     { type: Boolean, default: false },
     setupStep:     { type: Number, default: 0 },
@@ -105,13 +105,8 @@ const UserSchema = new Schema<IUser>(
     // Looking For (Step 1.4)
     lookingFor: { type: [String], enum: LOOKING_FOR_OPTIONS, default: [] },
 
-    // Location (Step 1.5)
-    location: {
-      type: {
-        type:        { type: String, enum: ['Point'] },
-        coordinates: { type: [Number] },
-      },
-    },
+    // Location (Step 1.5) — Mixed prevents Mongoose from auto-initialising coordinates: []
+    location: { type: Schema.Types.Mixed },
     city:    { type: String, trim: true },
     country: { type: String, trim: true },
   },

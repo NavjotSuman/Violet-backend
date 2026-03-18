@@ -15,7 +15,14 @@ export const sendOtp = async (
       return;
     }
 
-    const otp = await authService.sendOtp(phone.trim());
+    // Must include country code e.g. +919855047862
+    const normalised = phone.trim();
+    if (!/^\+\d{10,15}$/.test(normalised)) {
+      res.status(400).json({ success: false, message: 'Phone number must include country code (e.g. +919855047862).' });
+      return;
+    }
+
+    const otp = await authService.sendOtp(normalised);
 
     // Return OTP in response body only in development
     const payload: Record<string, unknown> = {
@@ -47,7 +54,13 @@ export const verifyOtp = async (
       return;
     }
 
-    const result = await authService.verifyOtp(phone.trim(), String(code).trim());
+    const normalised = String(phone).trim();
+    if (!/^\+\d{10,15}$/.test(normalised)) {
+      res.status(400).json({ success: false, message: 'Phone number must include country code (e.g. +919855047862).' });
+      return;
+    }
+
+    const result = await authService.verifyOtp(normalised, String(code).trim());
 
     res.status(200).json({
       success: true,
