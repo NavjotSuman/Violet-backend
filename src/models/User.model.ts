@@ -1,7 +1,7 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
 // ── Enums — single source of truth, reused in validation too ─────────────────
-export const IDENTITY_OPTIONS   = ['Femme', 'Soft Butch', 'Butch', 'Stem', 'Chapstick', 'Andro', 'Questioning'] as const;
+export const IDENTITY_OPTIONS   = ['Femme', 'Soft Butch', 'Butch', 'Stem', 'Chapstick', 'Andro', 'Questioning', 'Other'] as const;
 export const PRONOUNS_OPTIONS   = ['She/Her', 'They/Them', 'She/They', 'Ze/Zir', 'Any'] as const;
 export const POSITION_OPTIONS   = ['Top', 'Bottom', 'Vers', 'Stone', 'Soft Stone'] as const;
 export const LOOKING_FOR_OPTIONS = ['Relationship', 'Casual', 'Friends', 'Open to anything'] as const;
@@ -118,6 +118,6 @@ const UserSchema = new Schema<IUser>(
   { timestamps: true },
 );
 
-UserSchema.index({ location: '2dsphere' });
+UserSchema.index({ location: '2dsphere' }, { sparse: true });
 
 export default model<IUser>('User', UserSchema);
