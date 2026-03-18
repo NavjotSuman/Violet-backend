@@ -436,6 +436,55 @@ export const setPrimaryPhoto = async (
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// DELETE /api/users/me — Account Deletion (Step 2.3)
+// ─────────────────────────────────────────────────────────────────────────────
+export const deleteAccount = async (
+  userId: string,
+  accessToken: string,
+): Promise<void> => {
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) throw createError(404, 'User not found.');
+
+  // Delete all photos from Cloudinary (best-effort, don't fail if one errors)
+  if (user.photos.length > 0) {
+    await Promise.all(
+      user.photos.map((p) =>
+        cloudinary.uploader.destroy(p.cloudinaryId).catch(() =>
+          console.warn(`[Cloudinary] Could not delete ${p.cloudinaryId}`),
+        ),
+      ),
+    );
+  }
+
+  // Soft-delete: mark deleted and wipe personal data
+  await User.findByIdAndUpdate(userId, {
+    $set: {
+      isDeleted:     true,
+      setupComplete: false,
+      photos:        [],
+      name:          undefined,
+      dateOfBirth:   undefined,
+      age:           undefined,
+      height:        undefined,
+      ethnicity:     undefined,
+      identity:      undefined,
+      pronouns:      undefined,
+      position:      undefined,
+      bio:           '',
+      interests:     [],
+      lookingFor:    [],
+      location:      undefined,
+      city:          undefined,
+      country:       undefined,
+    },
+  });
+
+  // Blacklist the current access token so it can't be reused
+  const { logout: blacklistToken } = await import('../auth/auth.service');
+  await blacklistToken(accessToken);
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/users/me
 // ─────────────────────────────────────────────────────────────────────────────
 export const getMe = async (userId: string): Promise<IUser> => {

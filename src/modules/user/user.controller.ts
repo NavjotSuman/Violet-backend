@@ -127,6 +127,21 @@ export const setupLocation = async (
   }
 };
 
+// ── DELETE /api/users/me ──────────────────────────────────────────────────────
+export const deleteAccount = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const token = (req.headers.authorization as string).split(' ')[1];
+    await userService.deleteAccount(req.user!.userId, token);
+    res.status(200).json({ success: true, message: 'Account deleted successfully.' });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ── GET /api/users/me ─────────────────────────────────────────────────────────
 export const getMe = async (
   req: Request,

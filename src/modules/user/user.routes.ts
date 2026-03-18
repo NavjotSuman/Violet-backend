@@ -15,6 +15,7 @@ import {
   deletePhoto,
   reorderPhotos,
   setPrimaryPhoto,
+  deleteAccount,
 } from './user.controller';
 
 const router = Router();
@@ -23,9 +24,10 @@ const router = Router();
 router.use(protect);
 
 // ── Own profile ───────────────────────────────────────────────────────────────
-router.get('/me',                                   getMe);           // Step 1.5 ✅
-router.put('/me',                                   editProfile);     // Step 2.1 ✅
-router.put('/me/settings',                          editSettings);    // Step 2.1 ✅
+router.get   ('/me',           getMe);          // Step 1.5 ✅
+router.put   ('/me',           editProfile);    // Step 2.1 ✅
+router.put   ('/me/settings',  editSettings);   // Step 2.1 ✅
+router.delete('/me',           deleteAccount);  // Step 2.3 ✅
 
 // ── Photo management ──────────────────────────────────────────────────────────
 router.post  ('/me/photos',                         addPhotos);       // Step 2.2 ✅
