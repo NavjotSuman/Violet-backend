@@ -6,12 +6,12 @@ import mongoose from 'mongoose';
 import { getRedis } from './config/redis';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 
-// ── Module routers (imported as they get built in later steps) ─────────────────
-// import authRoutes   from './modules/auth/auth.routes';
-// import userRoutes   from './modules/user/user.routes';
-// import matchRoutes  from './modules/match/match.routes';
-// import chatRoutes   from './modules/chat/chat.routes';
-// import safetyRoutes from './modules/safety/safety.routes';
+// ── Module routers ─────────────────────────────────────────────────────────────
+import authRoutes   from './modules/auth/auth.routes';
+// import userRoutes   from './modules/user/user.routes';   // Step 1.3+
+// import matchRoutes  from './modules/match/match.routes'; // Step 3.1+
+// import chatRoutes   from './modules/chat/chat.routes';   // Step 4.1+
+// import safetyRoutes from './modules/safety/safety.routes'; // Step 3.4
 
 const app = express();
 
@@ -50,7 +50,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
 });
 
 // ── API routes (uncommented as each step is completed) ────────────────────────
-// app.use('/api/auth',   authRoutes);
+app.use('/api/auth',   authRoutes);
 // app.use('/api/users',  userRoutes);
 // app.use('/api/match',  matchRoutes);
 // app.use('/api/chat',   chatRoutes);
