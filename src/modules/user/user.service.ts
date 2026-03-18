@@ -290,6 +290,152 @@ export const setupLocation = async (
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// PHOTO MANAGEMENT (Step 2.2)
+// ─────────────────────────────────────────────────────────────────────────────
+const MAX_PHOTOS = 6;
+
+// POST /api/users/me/photos — add photo(s) to existing profile
+export const addPhotos = async (
+  userId: string,
+  files: Express.Multer.File[],
+): Promise<IUser> => {
+  if (!files || files.length === 0)
+    throw createError(400, 'Please upload at least one photo.');
+
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) throw createError(404, 'User not found.');
+
+  if (user.photos.length + files.length > MAX_PHOTOS)
+    throw createError(400, `Maximum ${MAX_PHOTOS} photos allowed. You currently have ${user.photos.length}.`);
+
+  const folder   = `violet/users/${userId}/photos`;
+  const uploaded = await Promise.all(files.map((f) => streamUpload(f.buffer, folder)));
+
+  const newPhotos: IPhoto[] = uploaded.map((r) => ({
+    url: r.url,
+    cloudinaryId: r.cloudinaryId,
+    isPrimary: false,
+  }));
+
+  // If user has no photos yet, mark first upload as primary
+  if (user.photos.length === 0 && newPhotos.length > 0) {
+    newPhotos[0].isPrimary = true;
+  }
+
+  const updated = await User.findByIdAndUpdate(
+    userId,
+    { $push: { photos: { $each: newPhotos } } },
+    { new: true },
+  );
+  if (!updated) throw createError(404, 'User not found.');
+  return updated;
+};
+
+// DELETE /api/users/me/photos/:cloudinaryId — remove a photo
+export const deletePhoto = async (
+  userId: string,
+  cloudinaryId: string,
+): Promise<IUser> => {
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) throw createError(404, 'User not found.');
+
+  const photo = user.photos.find((p) => p.cloudinaryId === cloudinaryId);
+  if (!photo) throw createError(404, 'Photo not found.');
+
+  if (user.photos.length === 1)
+    throw createError(400, 'You must keep at least 1 photo.');
+
+  // Delete from Cloudinary
+  await cloudinary.uploader.destroy(cloudinaryId).catch(() =>
+    console.warn(`[Cloudinary] Could not delete ${cloudinaryId}`),
+  );
+
+  let remaining = user.photos.filter((p) => p.cloudinaryId !== cloudinaryId);
+
+  // If deleted photo was primary, promote the first remaining photo
+  if (photo.isPrimary && remaining.length > 0) {
+    remaining[0] = { ...remaining[0], isPrimary: true };
+  }
+
+  const updated = await User.findByIdAndUpdate(
+    userId,
+    { $set: { photos: remaining } },
+    { new: true },
+  );
+  if (!updated) throw createError(404, 'User not found.');
+  return updated;
+};
+
+// PUT /api/users/me/photos/reorder — reorder photos by cloudinaryId array
+export const reorderPhotos = async (
+  userId: string,
+  body: unknown,
+): Promise<IUser> => {
+  const parsed = z
+    .object({ order: z.array(z.string()).min(1) })
+    .safeParse(body);
+
+  if (!parsed.success)
+    throw createError(400, 'order must be a non-empty array of cloudinaryIds.');
+
+  const { order } = parsed.data;
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) throw createError(404, 'User not found.');
+
+  const currentIds = user.photos.map((p) => p.cloudinaryId).sort();
+  const incomingIds = [...order].sort();
+
+  if (
+    currentIds.length !== incomingIds.length ||
+    currentIds.join() !== incomingIds.join()
+  ) {
+    throw createError(400, 'Photo IDs do not match your current photos.');
+  }
+
+  const photoMap = new Map(user.photos.map((p) => [p.cloudinaryId, p]));
+  const reordered: IPhoto[] = order.map((id, i) => ({
+    ...photoMap.get(id)!,
+    isPrimary: i === 0,
+  }));
+
+  const updated = await User.findByIdAndUpdate(
+    userId,
+    { $set: { photos: reordered } },
+    { new: true },
+  );
+  if (!updated) throw createError(404, 'User not found.');
+  return updated;
+};
+
+// PUT /api/users/me/photos/:cloudinaryId/primary — set a photo as primary
+export const setPrimaryPhoto = async (
+  userId: string,
+  cloudinaryId: string,
+): Promise<IUser> => {
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) throw createError(404, 'User not found.');
+
+  const photo = user.photos.find((p) => p.cloudinaryId === cloudinaryId);
+  if (!photo) throw createError(404, 'Photo not found.');
+
+  // Move target photo to front, clear isPrimary on all others
+  const reordered: IPhoto[] = [
+    { ...photo, isPrimary: true },
+    ...user.photos
+      .filter((p) => p.cloudinaryId !== cloudinaryId)
+      .map((p) => ({ ...p, isPrimary: false })),
+  ];
+
+  const updated = await User.findByIdAndUpdate(
+    userId,
+    { $set: { photos: reordered } },
+    { new: true },
+  );
+  if (!updated) throw createError(404, 'User not found.');
+  return updated;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/users/me
 // ─────────────────────────────────────────────────────────────────────────────
 export const getMe = async (userId: string): Promise<IUser> => {

@@ -141,6 +141,67 @@ export const getMe = async (
   }
 };
 
+// ── POST /api/users/me/photos ─────────────────────────────────────────────────
+export const addPhotos = (req: Request, res: Response, next: NextFunction): void => {
+  uploadPhotos(req, res, async (multerErr) => {
+    try {
+      if (multerErr) {
+        res.status(400).json({ success: false, message: multerErr.message });
+        return;
+      }
+      const user = await userService.addPhotos(
+        req.user!.userId,
+        req.files as Express.Multer.File[],
+      );
+      res.status(200).json({ success: true, message: 'Photos added.', photos: user.photos });
+    } catch (err) {
+      next(err);
+    }
+  });
+};
+
+// ── DELETE /api/users/me/photos/:cloudinaryId ─────────────────────────────────
+export const deletePhoto = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.deletePhoto(req.user!.userId, req.params.cloudinaryId);
+    res.status(200).json({ success: true, message: 'Photo deleted.', photos: user.photos });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── PUT /api/users/me/photos/reorder ─────────────────────────────────────────
+export const reorderPhotos = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.reorderPhotos(req.user!.userId, req.body);
+    res.status(200).json({ success: true, message: 'Photos reordered.', photos: user.photos });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── PUT /api/users/me/photos/:cloudinaryId/primary ────────────────────────────
+export const setPrimaryPhoto = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.setPrimaryPhoto(req.user!.userId, req.params.cloudinaryId);
+    res.status(200).json({ success: true, message: 'Primary photo updated.', photos: user.photos });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ── PUT /api/users/me ─────────────────────────────────────────────────────────
 export const editProfile = async (
   req: Request,
