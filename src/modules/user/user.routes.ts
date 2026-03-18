@@ -6,6 +6,7 @@ import {
   setupIdentity,
   setupBio,
   setupLookingFor,
+  setupLocation,
   getMe,
 } from './user.controller';
 
@@ -23,6 +24,6 @@ router.post('/setup/basic-info',  setupBasicInfo);   // Step 1.4 ✅
 router.post('/setup/identity',    setupIdentity);    // Step 1.4 ✅
 router.post('/setup/bio',         setupBio);         // Step 1.4 ✅
 router.post('/setup/looking-for', setupLookingFor);  // Step 1.4 ✅
-// router.post('/setup/location', setupLocation);    // Step 1.5
+router.post('/setup/location',    setupLocation);    // Step 1.5 ✅
 
 export default router;

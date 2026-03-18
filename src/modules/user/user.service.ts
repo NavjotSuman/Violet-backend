@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import streamifier from 'streamifier';
 import { cloudinary } from '../../config/cloudinary';
+import { geocodeCoords } from '../../utils/geocode';
 import User, {
   IUser,
   IPhoto,
@@ -244,6 +245,44 @@ export const setupLookingFor = async (
   const user = await User.findByIdAndUpdate(
     userId,
     { $set: { lookingFor: parsed.data.lookingFor }, $max: { setupStep: 5 } },
+    { new: true },
+  );
+  if (!user) throw createError(404, 'User not found.');
+  return user;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SETUP STEP 6 — Location
+// ─────────────────────────────────────────────────────────────────────────────
+const LocationSchema = z.object({
+  lat: z.number({ required_error: 'lat is required.' }).min(-90).max(90),
+  lng: z.number({ required_error: 'lng is required.' }).min(-180).max(180),
+});
+
+export const setupLocation = async (
+  userId: string,
+  body: unknown,
+): Promise<IUser> => {
+  const parsed = LocationSchema.safeParse(body);
+  if (!parsed.success) {
+    const message = parsed.error.errors[0].message;
+    throw createError(400, message);
+  }
+
+  const { lat, lng } = parsed.data;
+  const { city, country } = await geocodeCoords(lat, lng);
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    {
+      $set: {
+        location: { type: 'Point', coordinates: [lng, lat] },
+        city,
+        country,
+        setupComplete: true,
+      },
+      $max: { setupStep: 6 },
+    },
     { new: true },
   );
   if (!user) throw createError(404, 'User not found.');

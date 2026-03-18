@@ -51,6 +51,14 @@ export interface IUser extends Document {
   // Looking For (Step 1.4)
   lookingFor?: LookingFor[];
 
+  // Location (Step 1.5)
+  location?: {
+    type: 'Point';
+    coordinates: [number, number]; // [lng, lat]
+  };
+  city?: string;
+  country?: string;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -96,8 +104,20 @@ const UserSchema = new Schema<IUser>(
 
     // Looking For (Step 1.4)
     lookingFor: { type: [String], enum: LOOKING_FOR_OPTIONS, default: [] },
+
+    // Location (Step 1.5)
+    location: {
+      type: {
+        type:        { type: String, enum: ['Point'] },
+        coordinates: { type: [Number] },
+      },
+    },
+    city:    { type: String, trim: true },
+    country: { type: String, trim: true },
   },
   { timestamps: true },
 );
+
+UserSchema.index({ location: '2dsphere' });
 
 export default model<IUser>('User', UserSchema);

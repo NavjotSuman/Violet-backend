@@ -106,6 +106,27 @@ export const setupLookingFor = async (
   }
 };
 
+// ── POST /api/users/setup/location ───────────────────────────────────────────
+export const setupLocation = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const user = await userService.setupLocation(req.user!.userId, req.body);
+    res.status(200).json({
+      success: true,
+      message: 'Location saved.',
+      city: user.city,
+      country: user.country,
+      setupStep: user.setupStep,
+      setupComplete: user.setupComplete,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ── GET /api/users/me ─────────────────────────────────────────────────────────
 export const getMe = async (
   req: Request,
