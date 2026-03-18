@@ -4,7 +4,7 @@
   "description": "Violet dating app backend — Node.js + Express + TypeScript",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only server.ts",
+    "dev": "ts-node-dev --respawn --transpile-only --exit-child server.ts",
     "build": "rimraf dist && tsc",
     "start": "node dist/server.js"
   },
