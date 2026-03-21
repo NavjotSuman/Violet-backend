@@ -67,6 +67,9 @@ export interface IUser extends Document {
   // Stats (Step 2.1)
   profileViews: number;
 
+  // Safety (Step 3.4)
+  blockedUsers: Types.ObjectId[];
+
   // Presence (populated by Socket.io in Part 4)
   isOnline: boolean;
   lastSeen?: Date;
@@ -129,6 +132,9 @@ const UserSchema = new Schema<IUser>(
 
     // Stats (Step 2.1)
     profileViews: { type: Number, default: 0 },
+
+    // Safety (Step 3.4)
+    blockedUsers: { type: [Schema.Types.ObjectId], ref: 'User', default: [] },
 
     // Presence (Step 4)
     isOnline: { type: Boolean, default: false },
