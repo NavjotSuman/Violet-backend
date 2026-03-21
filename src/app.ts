@@ -15,6 +15,10 @@ import safetyRoutes from './modules/safety/safety.routes'; // Step 3.4 ✅
 
 const app = express();
 
+// Disable ETag so dynamic API responses never return 304 (which would replay
+// a stale cached body — especially harmful for discover which changes often).
+app.set('etag', false);
+
 // ── Core middleware ────────────────────────────────────────────────────────────
 app.use(helmet());
 app.use(cors());

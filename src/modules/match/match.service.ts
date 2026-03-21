@@ -35,22 +35,23 @@ export const discover = async (userId: string, rawQuery: unknown) => {
   const blockedIds = (me.blockedUsers ?? []).map(id => new Types.ObjectId(id.toString()));
 
   // Build the $geoNear pipeline
-  const pipeline: mongoose.PipelineStage[] = [
-    {
-      $geoNear: {
-        near:          { type: 'Point', coordinates: (me.location as any).coordinates },
-        distanceField: 'distance',          // metres
-        maxDistance:   q.maxDistance * 1000, // km → m
-        spherical:     true,
-        query: {
-          _id:           { $ne: new Types.ObjectId(userId) },
-          isDeleted:     false,
-          isInvisible:   false,
-          setupComplete: true,
-
-        },
-      },
+  // maxDistance=100 means "Anywhere" (frontend slider max) — omit the cap entirely.
+  // When maxDistance >= 100, no cap is applied so every profile on Earth can appear.
+  const geoNearBase = {
+    near:          { type: 'Point', coordinates: (me.location as any).coordinates },
+    distanceField: 'distance',    // metres
+    spherical:     true,
+    query: {
+      _id:           { $ne: new Types.ObjectId(userId) },
+      isDeleted:     { $ne: true },   // matches false, null, and missing field
+      isInvisible:   { $ne: true },   // matches false, null, and missing field
+      setupComplete: true,
     },
+    ...(q.maxDistance < 100 ? { maxDistance: q.maxDistance * 1000 } : {}), // km → m
+  };
+
+  const pipeline: mongoose.PipelineStage[] = [
+    { $geoNear: geoNearBase as any },
     // Exclude blocked/blocking users
     {
       $match: {
