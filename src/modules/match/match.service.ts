@@ -89,6 +89,7 @@ export const discover = async (userId: string, rawQuery: unknown) => {
   // Project — only fields the frontend needs
   pipeline.push({
     $project: {
+      id: { $toString: '$_id' },  // string id for frontend compatibility
       name: 1, age: 1, identity: 1, pronouns: 1, position: 1,
       bio: 1, interests: 1, lookingFor: 1, photos: 1,
       height: 1, ethnicity: 1, hasPlace: 1,
