@@ -5,6 +5,7 @@ import Like from '../../models/Like.model';
 import Favorite from '../../models/Favorite.model';
 import Conversation from '../../models/Conversation.model';
 import { createError } from '../../middlewares/error.middleware';
+import { getIO } from '../../socket';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Step 3.1 — Discovery
@@ -144,14 +145,30 @@ export const likeUser = async (fromUserId: string, toUserId: string) => {
     participants: { $all: [fromUserId, toUserId] },
   });
 
-  if (existing) return { matched: true, conversationId: existing._id };
+  const conversationId = existing
+    ? existing._id
+    : (await Conversation.create({ participants: [fromUserId, toUserId], deletedFor: [] }))._id;
 
-  const conversation = await Conversation.create({
-    participants: [fromUserId, toUserId],
-    deletedFor:   [],
-  });
+  // Fetch both users' public profiles for the new_match payload
+  const [fromUser, toUser] = await Promise.all([
+    User.findById(fromUserId).select('name photos identity age city'),
+    User.findById(toUserId).select('name photos identity age city'),
+  ]);
 
-  return { matched: true, conversationId: conversation._id };
+  // Emit new_match to both users in real-time (no-op if they're offline)
+  const io = getIO();
+  if (io) {
+    io.to(toUserId).emit('new_match', {
+      matchedUser:    fromUser,
+      conversationId: conversationId.toString(),
+    });
+    io.to(fromUserId).emit('new_match', {
+      matchedUser:    toUser,
+      conversationId: conversationId.toString(),
+    });
+  }
+
+  return { matched: true, conversationId };
 };
 
 export const unlikeUser = async (fromUserId: string, toUserId: string) => {
