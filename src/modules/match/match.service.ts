@@ -102,11 +102,24 @@ export const discover = async (userId: string, rawQuery: unknown) => {
 
   const profiles = await User.aggregate(pipeline);
 
+  // Mark which profiles the current user has already liked
+  let likedSet = new Set<string>();
+  if (profiles.length > 0) {
+    const profileIds = profiles.map((p: any) => p._id);
+    const liked = await Like.find({ fromUser: userId, toUser: { $in: profileIds } }).distinct('toUser');
+    likedSet = new Set(liked.map((id: any) => id.toString()));
+  }
+
+  const enriched = profiles.map((p: any) => ({
+    ...p,
+    isLikedByMe: likedSet.has(p._id?.toString() ?? ''),
+  }));
+
   return {
-    profiles,
-    total: profiles.length,
+    profiles: enriched,
+    total: enriched.length,
     page:  q.page,
-    message: profiles.length === 0
+    message: enriched.length === 0
       ? 'No profiles found nearby. Try expanding your filters.'
       : undefined,
   };

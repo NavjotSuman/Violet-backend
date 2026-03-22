@@ -1,12 +1,28 @@
 import { Request, Response, NextFunction } from 'express';
 import * as chatService from './chat.service';
 
+// ── POST /api/chat/conversations/start ────────────────────────────────────────
+export const startConversation = async (
+  req: Request, res: Response, next: NextFunction,
+): Promise<void> => {
+  try {
+    const { partnerId } = req.body;
+    if (!partnerId) {
+      res.status(400).json({ success: false, message: 'partnerId is required.' });
+      return;
+    }
+    const result = await chatService.startConversation(req.user!.userId, partnerId);
+    res.status(200).json({ success: true, ...result });
+  } catch (err) { next(err); }
+};
+
 // ── GET /api/chat/conversations ───────────────────────────────────────────────
 export const getConversations = async (
   req: Request, res: Response, next: NextFunction,
 ): Promise<void> => {
   try {
-    const conversations = await chatService.getConversations(req.user!.userId);
+    const tab = (req.query.tab as 'general' | 'requests') ?? 'general';
+    const conversations = await chatService.getConversations(req.user!.userId, tab);
     res.status(200).json({ success: true, conversations });
   } catch (err) { next(err); }
 };
@@ -32,6 +48,26 @@ export const markRead = async (
 ): Promise<void> => {
   try {
     const result = await chatService.markRead(req.user!.userId, req.params.id);
+    res.status(200).json({ success: true, ...result });
+  } catch (err) { next(err); }
+};
+
+// ── PUT /api/chat/conversations/:id/accept ────────────────────────────────────
+export const acceptRequest = async (
+  req: Request, res: Response, next: NextFunction,
+): Promise<void> => {
+  try {
+    const result = await chatService.acceptRequest(req.user!.userId, req.params.id);
+    res.status(200).json({ success: true, ...result });
+  } catch (err) { next(err); }
+};
+
+// ── DELETE /api/chat/conversations/:id/decline ───────────────────────────────
+export const declineRequest = async (
+  req: Request, res: Response, next: NextFunction,
+): Promise<void> => {
+  try {
+    const result = await chatService.declineRequest(req.user!.userId, req.params.id);
     res.status(200).json({ success: true, ...result });
   } catch (err) { next(err); }
 };

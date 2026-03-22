@@ -3,6 +3,7 @@ import { Types }    from 'mongoose';
 import Conversation from '../models/Conversation.model';
 import Message      from '../models/Message.model';
 import User         from '../models/User.model';
+import { REQUEST_MESSAGE_LIMIT } from '../modules/chat/chat.service';
 
 const READ_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -45,6 +46,18 @@ export const registerChatHandler = (
       }
 
       const { conv, partnerId } = await getPartner(conversationId, userId);
+
+      // Enforce 5-message limit for request conversations
+      const isRequestConv = (conv.requestFor as any[])?.length > 0;
+      if (isRequestConv) {
+        const sentCount = await Message.countDocuments({
+          conversation: conversationId,
+          sender:       new Types.ObjectId(userId),
+        });
+        if (sentCount >= REQUEST_MESSAGE_LIMIT) {
+          return ack?.({ success: false, error: 'MESSAGE_LIMIT_REACHED' });
+        }
+      }
 
       // Save message
       const message = await Message.create({
