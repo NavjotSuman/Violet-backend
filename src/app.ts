@@ -10,7 +10,7 @@ import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 import authRoutes   from './modules/auth/auth.routes';
 import userRoutes   from './modules/user/user.routes';
 import matchRoutes  from './modules/match/match.routes';   // Step 3.1+ ✅
-// import chatRoutes   from './modules/chat/chat.routes';   // Step 4.1+
+import chatRoutes   from './modules/chat/chat.routes';    // Step 4.1 ✅
 import safetyRoutes from './modules/safety/safety.routes'; // Step 3.4 ✅
 
 const app = express();
@@ -57,7 +57,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
 app.use('/api/auth',   authRoutes);
 app.use('/api/users',  userRoutes);
 app.use('/api/match',  matchRoutes);
-// app.use('/api/chat',   chatRoutes);
+app.use('/api/chat',   chatRoutes);
 app.use('/api/safety', safetyRoutes);
 
 // ── 404 + global error handler (must be last) ─────────────────────────────────
