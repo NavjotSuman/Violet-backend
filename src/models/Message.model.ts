@@ -1,29 +1,31 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
 export interface IMessage extends Document {
-  _id:          Types.ObjectId;
-  conversation: Types.ObjectId;
-  sender:       Types.ObjectId;
-  text?:        string;
-  mediaUrl?:    string;   // Cloudinary URL — Step 4.3
-  mediaType?:   'image';  // Step 4.3
-  readBy:       Types.ObjectId[];
-  deleteAt?:    Date;     // Set to now+24h when recipient reads — TTL deletes at this time
-  createdAt:    Date;
-  updatedAt:    Date;
+  _id:                Types.ObjectId;
+  conversation:       Types.ObjectId;
+  sender:             Types.ObjectId;
+  text?:              string;
+  mediaUrl?:          string;   // Cloudinary secure URL — Step 4.3
+  mediaCloudinaryId?: string;   // Cloudinary public_id — used for deletion on expiry
+  mediaType?:         'image';  // Step 4.3
+  readBy:             Types.ObjectId[];
+  deleteAt?:          Date;     // Set to now+24h when recipient reads — TTL deletes at this time
+  createdAt:          Date;
+  updatedAt:          Date;
 }
 
 const MessageSchema = new Schema<IMessage>(
   {
-    conversation: { type: Schema.Types.ObjectId, ref: 'Conversation', required: true },
-    sender:       { type: Schema.Types.ObjectId, ref: 'User',         required: true },
-    text:         { type: String, trim: true },
-    mediaUrl:     { type: String },
-    mediaType:    { type: String, enum: ['image'] },
-    readBy:       [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    conversation:       { type: Schema.Types.ObjectId, ref: 'Conversation', required: true },
+    sender:             { type: Schema.Types.ObjectId, ref: 'User',         required: true },
+    text:               { type: String, trim: true },
+    mediaUrl:           { type: String },
+    mediaCloudinaryId:  { type: String },
+    mediaType:          { type: String, enum: ['image'] },
+    readBy:             [{ type: Schema.Types.ObjectId, ref: 'User' }],
     // deleteAt is ONLY set when the recipient reads the message.
     // Unread messages have no deleteAt and persist indefinitely.
-    deleteAt:     { type: Date },
+    deleteAt:           { type: Date },
   },
   { timestamps: true },
 );

@@ -45,3 +45,21 @@ export const deleteConversation = async (
     res.status(200).json({ success: true, message: 'Conversation removed.' });
   } catch (err) { next(err); }
 };
+
+// ── POST /api/chat/conversations/:id/media ────────────────────────────────────
+export const uploadMedia = async (
+  req: Request, res: Response, next: NextFunction,
+): Promise<void> => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ success: false, message: 'No file uploaded.' });
+      return;
+    }
+    const message = await chatService.uploadMedia(
+      req.user!.userId,
+      req.params.id,
+      req.file,
+    );
+    res.status(201).json({ success: true, message });
+  } catch (err) { next(err); }
+};

@@ -1,7 +1,10 @@
-import { Types } from 'mongoose';
+import { Types }    from 'mongoose';
+import streamifier  from 'streamifier';
 import Conversation from '../../models/Conversation.model';
 import Message      from '../../models/Message.model';
-import { createError } from '../../middlewares/error.middleware';
+import { createError }  from '../../middlewares/error.middleware';
+import { cloudinary }   from '../../config/cloudinary';
+import { getIO }        from '../../socket';
 
 const PAGE_SIZE    = 20;
 const READ_TTL_MS  = 24 * 60 * 60 * 1000; // 24 hours in ms
@@ -140,4 +143,83 @@ export const deleteConversation = async (userId: string, conversationId: string)
     { _id: conversationId },
     { $addToSet: { deletedFor: userObjId } },
   );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/chat/conversations/:id/media  (Step 4.3)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Upload a file buffer to Cloudinary and return { url, cloudinaryId }. */
+const uploadToCloudinary = (
+  buffer: Buffer,
+  folder: string,
+): Promise<{ url: string; cloudinaryId: string }> =>
+  new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder, resource_type: 'image' },
+      (error, result) => {
+        if (error || !result) reject(error ?? new Error('Cloudinary upload failed.'));
+        else resolve({ url: result.secure_url, cloudinaryId: result.public_id });
+      },
+    );
+    streamifier.createReadStream(buffer).pipe(stream);
+  });
+
+export const uploadMedia = async (
+  userId:         string,
+  conversationId: string,
+  file:           Express.Multer.File,
+) => {
+  const conv = await Conversation.findById(conversationId);
+  if (!conv) throw createError(404, 'Conversation not found.');
+  assertParticipant(conv, userId);
+
+  const partnerId = conv.participants
+    .find(p => p.toString() !== userId)!
+    .toString();
+
+  // Upload to Cloudinary
+  const { url, cloudinaryId } = await uploadToCloudinary(
+    file.buffer,
+    'violet/chat',
+  );
+
+  // Save message
+  const message = await Message.create({
+    conversation:      conversationId,
+    sender:            userId,
+    mediaUrl:          url,
+    mediaCloudinaryId: cloudinaryId,
+    mediaType:         'image',
+    readBy:            [],
+  });
+
+  await message.populate('sender', 'name photos');
+
+  // Update conversation lastMessage + restore if partner soft-deleted it
+  await Conversation.updateOne(
+    { _id: conversationId },
+    {
+      $set:  { lastMessage: message._id },
+      $pull: { deletedFor: new Types.ObjectId(partnerId) },
+    },
+  );
+
+  const messagePayload = {
+    conversationId,
+    message: {
+      _id:               message._id,
+      conversation:      conversationId,
+      sender:            message.sender,
+      mediaUrl:          message.mediaUrl,
+      mediaType:         message.mediaType,
+      readBy:            message.readBy,
+      createdAt:         message.createdAt,
+    },
+  };
+
+  // Emit to recipient via socket (if online)
+  getIO()?.to(partnerId).emit('new_message', messagePayload);
+
+  return messagePayload.message;
 };
